@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -23,10 +24,13 @@ class MainActivity : AppCompatActivity() {
         webView = WebView(this).apply {
             setBackgroundColor(Color.parseColor("#141414"))
             webViewClient = WebViewClient()
+            webChromeClient = WebChromeClient()
             settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true
-                cacheMode = WebSettings.LOAD_DEFAULT
+                loadWithOverviewMode = true
+                useWideViewPort = true
+                cacheMode = WebSettings.LOAD_NO_CACHE
                 mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
             }
         }
@@ -42,26 +46,34 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
-        handleIntent(intent)
+        openIntentTarget(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        handleIntent(intent)
+        openIntentTarget(intent)
     }
 
-    private fun handleIntent(intent: Intent?) {
-        val sharedText = if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain") {
-            intent.getStringExtra(Intent.EXTRA_TEXT)
+    private fun extractUrl(rawText: String?): String? {
+        if (rawText.isNullOrBlank()) return null
+        val urlRegex = Regex("""https?://\S+""")
+        val found = urlRegex.find(rawText)?.value ?: rawText.trim()
+        return found.trimEnd('.', ',', ')', ']', '>')
+    }
+
+    private fun openIntentTarget(intent: Intent?) {
+        val rawShared = if (intent?.action == Intent.ACTION_SEND && intent.type?.startsWith("text/") == true) {
+            intent.getStringExtra(Intent.EXTRA_TEXT) ?: intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
         } else {
             null
         }
 
-        if (!sharedText.isNullOrBlank()) {
-            val encoded = Uri.encode(sharedText.trim())
+        val extractedUrl = extractUrl(rawShared)
+        if (!extractedUrl.isNullOrBlank()) {
+            val encoded = Uri.encode(extractedUrl)
             webView.loadUrl("$baseUrl/?url=$encoded")
-        } else {
+        } else if (webView.url.isNullOrBlank()) {
             webView.loadUrl(baseUrl)
         }
     }
